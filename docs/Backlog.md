@@ -106,6 +106,7 @@ Tenant-isolation rules (§4) apply to every feature. RO = range officer. Decisio
 | Platform-2 | Feature flag per club (e.g. RangeOps-3 or Rules-2) | App Configuration + targeting filter (B5) | ●● | ✔ |
 | Platform-3a | iCal feed of my bookings | HTTP-triggered Function (B4); signed feed token = the secret to rotate (B5) | ●● | ✔ |
 | Platform-3b | Public club feed (opening hours, announcements) for the club's website | HTTP-triggered Function (B4); no secret | ●● ≡ Platform-3a | ○ |
+| Platform-4 | The API connects to PostgreSQL as a least-privilege app user, not the server admin | Least privilege: grants on the app schema only; Entra auth with the API's managed identity (passwordless) vs a password in Key Vault (B5) | ●● | ✔ |
 
 ## Roadmap coverage
 
@@ -135,6 +136,7 @@ Tenant-isolation rules (§4) apply to every feature. RO = range officer. Decisio
 | B4 | Event Grid: blob event; custom event | Rules-1; Booking-8 |
 | B4 | Functions: timer; HTTP | Notify-2; Platform-3a |
 | B5 | Key Vault + rotation | Platform-3a (or Notify-5) |
+| B5 | Least-privilege database access via managed identity | Platform-4 |
 | B5 | App Configuration + feature flag | Platform-2 |
 | B5 | One trace per booking; KQL; alerts | Booking-3 → Notify-1 |
 | B2–B6 | Python | Rules-1 worker; the rest are exercises |

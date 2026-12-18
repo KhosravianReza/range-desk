@@ -16,7 +16,7 @@ Everything [Feat1](Feat1.md) and [Feat2](Feat2.md) build on: the solution, tests
 - CI (`ci.yml`): build and test on every pull request to `main` and after each merge.
   - `permissions: contents: read`; outdated runs of the same pull request are cancelled.
   - Once it has run, the ruleset requires it (status checks pass, branch up to date).
-- Bicep, one resource group per session: Container Registry, Container Apps environment, API container app, PostgreSQL Flexible Server, Blob Storage, Log Analytics.
+- Bicep, one resource group per session: Container Registry, Container Apps environment, API container app, PostgreSQL Flexible Server, Log Analytics.
 - CD (`deploy-staging.yml`), started manually at the beginning of a session:
   - Azure sign-in through a GitHub OIDC federated credential; no stored secrets.
   - Bicep → image tagged with the commit SHA → Container Registry → Container Apps (`staging`).
@@ -50,7 +50,7 @@ Everything [Feat1](Feat1.md) and [Feat2](Feat2.md) build on: the solution, tests
 2. Solution: ASP.NET Core API, Angular shell, PostgreSQL in Docker Compose.
 3. Tests: test project and first unit test.
 4. CI: `ci.yml` (build + test on pull requests); then require the check in the ruleset.
-5. Bicep: Container Registry, Container Apps environment, API app, PostgreSQL, Blob Storage, Log Analytics.
+5. Bicep: Container Registry, Container Apps environment, API app, PostgreSQL, Log Analytics.
 6. CD: OIDC federated credential; image → Container Registry → Container Apps (`staging`).
 7. Scripts: seed, teardown (dump), restore.
 
@@ -65,4 +65,5 @@ Everything [Feat1](Feat1.md) and [Feat2](Feat2.md) build on: the solution, tests
 - `production` and promotion to it (later; CI/CD guide §6).
 - Container Registry Tasks, revisions and traffic split (B2).
 - Key Vault and App Configuration (B5).
+- Blob Storage (when a feature needs it).
 - Scheduled maintenance jobs (CI/CD guide adaptation: nothing to check outside a session).
