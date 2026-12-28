@@ -1,11 +1,12 @@
 // Composition root for one session environment: creates the resource group and wires the modules.
-// Deploy:  az deployment sub create -l swedencentral -f infra/main.bicep -p infra/main.bicepparam
+// Deploy:  .github/workflows/deploy-staging.yml, in two passes: first without apiImage (everything
+//          except the API app), then with it, once the image is in the new registry.
 // Delete:  az group delete -n rg-rangedesk-staging   (the teardown script dumps the database first)
 
 targetScope = 'subscription'
 
 @description('Azure region for the resource group and all resources.')
-param location string = 'swedencentral'
+param location string = 'northeurope'
 
 @description('Environment name; part of every resource name.')
 @allowed([
@@ -13,8 +14,11 @@ param location string = 'swedencentral'
 ])
 param environmentName string
 
-@description('API container image. The default is a public placeholder; the deploy workflow passes the commit-SHA image.')
-param apiImage string = 'mcr.microsoft.com/dotnet/samples:aspnetapp'
+@description('API container image. Empty: deploy everything except the API app (an existing app is left as it is).')
+param apiImage string = ''
+
+@description('Suffix of the API revision name; a new value forces a new revision. Empty: Azure generates one.')
+param apiRevisionSuffix string = ''
 
 @description('Port the API container listens on.')
 param apiPort int = 8080
@@ -80,7 +84,7 @@ module database 'modules/database.bicep' = {
   }
 }
 
-module api 'modules/api.bicep' = {
+module api 'modules/api.bicep' = if (!empty(apiImage)) {
   scope: rg
   params: {
     name: 'ca-${app}-api'
@@ -90,6 +94,7 @@ module api 'modules/api.bicep' = {
     environmentId: environment.outputs.id
     registryName: registry.outputs.name
     image: apiImage
+    revisionSuffix: apiRevisionSuffix
     targetPort: apiPort
     databaseConnectionString: 'Host=${database.outputs.fqdn};Database=${database.outputs.databaseName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require'
   }
@@ -99,4 +104,4 @@ output resourceGroupName string = rg.name
 output registryName string = registry.outputs.name
 output registryLoginServer string = registry.outputs.loginServer
 output databaseServerFqdn string = database.outputs.fqdn
-output apiUrl string = 'https://${api.outputs.fqdn}'
+output apiUrl string = empty(apiImage) ? '' : 'https://${api!.outputs.fqdn}'
