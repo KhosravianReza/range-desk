@@ -1,0 +1,105 @@
+# Start of a work session: create (or update) the staging environment and deploy the current commit of main.
+# Started by hand only: merges to main don't deploy, because nothing runs permanently in Azure.
+# One-time setup: scripts/azure/Set-DeployIdentity.ps1
+name: Deploy staging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; never cancel one halfway.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+env:
+  LOCATION: northeurope
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: # allows main only; part of the OIDC subject that Azure trusts
+      name: staging
+      url: ${{ steps.app.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write # request the OIDC token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before anything in Azure: a broken build costs nothing.
+      - name: Build image
+        run: docker build --file src/RangeDesk.Api/Dockerfile --tag "rangedesk-api:$GITHUB_SHA" .
+
+      - name: Sign in to Azure
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # A new password on every run, masked in the log and stored nowhere in GitHub.
+      - name: Generate the PostgreSQL password
+        run: |
+          password="Pg1!$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "POSTGRES_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Deploy infrastructure
+        id: infra
+        run: |
+          az deployment sub create --name "staging-$GITHUB_RUN_ID-infra" --location "$LOCATION" \
+            --template-file infra/main.bicep --parameters infra/main.bicepparam --parameters location="$LOCATION" \
+            --query properties.outputs --output json > outputs.json
+          echo "registry=$(jq -r .registryName.value outputs.json)" >> "$GITHUB_OUTPUT"
+          echo "server=$(jq -r .registryLoginServer.value outputs.json)" >> "$GITHUB_OUTPUT"
+
+      # The OIDC token lives only minutes and PostgreSQL takes longer, so get a fresh one.
+      - name: Sign in to Azure again
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push image
+        id: image
+        env:
+          REGISTRY: ${{ steps.infra.outputs.registry }}
+          SERVER: ${{ steps.infra.outputs.server }}
+        run: |
+          image="$SERVER/rangedesk-api:$GITHUB_SHA"
+          az acr login --name "$REGISTRY"
+          docker tag "rangedesk-api:$GITHUB_SHA" "$image"
+          docker push "$image"
+          echo "ref=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy app
+        id: app
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          url=$(az deployment sub create --name "staging-$GITHUB_RUN_ID-app" --location "$LOCATION" \
+            --template-file infra/main.bicep --parameters infra/main.bicepparam --parameters location="$LOCATION" \
+            apiImage="$IMAGE" apiRevisionSuffix="sha-${GITHUB_SHA::7}-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" \
+            --query properties.outputs.apiUrl.value --output tsv)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: always()
+        env:
+          URL: ${{ steps.app.outputs.url }}
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          {
+            echo "- **URL:** ${URL:-not deployed}"
+            echo "- **Image:** ${IMAGE:-not pushed}"
+            echo ""
+            echo "> [!WARNING]"
+            echo "> Resources cost money until you delete them: \`az group delete -n rg-rangedesk-staging --yes\`"
+          } >> "$GITHUB_STEP_SUMMARY"

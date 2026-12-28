@@ -21,6 +21,9 @@ param registryName string
 @description('Container image to run.')
 param image string
 
+@description('Suffix of the revision name. Empty: Azure generates one.')
+param revisionSuffix string = ''
+
 @description('Port the container listens on.')
 param targetPort int
 
@@ -91,6 +94,8 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
       ]
     }
     template: {
+      // A changed secret alone doesn't create a revision; a new suffix does, so the app picks it up.
+      revisionSuffix: revisionSuffix
       containers: [
         {
           name: 'api'
